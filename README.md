@@ -4,49 +4,45 @@
 [![Rank](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/eager-otter-56/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/rank.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 [![Reward](https://make.fun/badge/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/eager-otter-56/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4)
 
-An entry for the make.fun bounty
-[Undervisited Radar: Rank the Next Roblox Breakout](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4).
+Entry for the make.fun bounty [Undervisited Radar: Rank the Next Roblox Breakout](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4).
 
-## What it does
-
-`main.py` reads one snapshot of game records
-(`{"snapshot_date": ..., "games": [...]}`) and writes a ranked shortlist of
-up to 10 game ids: the games still under 25,000 total visits that are most
-likely to reach 100,000 total visits within the next 30 days.
+Given a snapshot of Roblox games (each with fewer than 25,000 visits in the
+candidate pool), `main.py` ranks up to 10 games most likely to reach 100,000
+total visits within 30 days — and returns an empty list for "none weeks",
+snapshots whose whole field is decaying so that nothing breaks out.
 
 ## Method
 
-For every eligible game (visits < 25,000) the program:
+For every eligible game (visits < 25,000):
 
-1. Fits a log-linear trend to the game's daily visit counts over the
-   snapshot window (nonzero days only) and projects the fitted level 30
-   days forward with a damped exponential.
-2. Combines that projection — relative to the visits still needed to reach
-   100,000 — with engagement signals (favorites-per-visit ratio, average
-   session length), trend quality (fit R²), a one-day-spike penalty, a
-   recent-momentum ratio, and a just-launched flag in a logistic model.
-   The model weights were fitted on the 12 practice snapshots shipped with
-   the bounty kit.
-3. Lists every game whose breakout probability exceeds 0.15, most likely
-   first, up to 10 games.
+1. **Trend fit** — a least-squares line is fitted to the log of the positive
+   daily visit counts, giving a per-day growth slope, an R² fit quality, and
+   a fitted visit level for the last day.
+2. **Damped projection** — the fitted level is projected 30 days ahead with
+   the slope capped at 0.6 and damped by a 0.45 factor per day, then compared
+   against the visits still needed to reach 100,000.
+3. **Logistic model** — nine features (log projection/need ratio, favourites
+   ratio, average session length, slope, R², fitted level, a launch flag for
+   games with at most 3 nonzero days, a one-day spike penalty, and recent
+   3-day momentum) are standardised and scored by a logistic regression whose
+   weights were fitted offline on labelled practice snapshots. Games scoring
+   above 0.15 are emitted, best first, at most 10.
+4. **None-week detection** — before ranking, the snapshot itself is checked:
+   if the median eligible game's trend slope is below −0.012 *and* the
+   established games (visits ≥ 25,000) took in fewer visits in the second
+   week than the first, the whole market is cooling and the answer is an
+   empty list.
 
-A week-level detector runs before picking: when the median trend of
-eligible games is clearly negative **and** the established games
-(≥ 25,000 visits) drifted down across the window, the week is classified
-as a "nothing breaks out" week and the program answers with an empty list.
-
-The program is pure Python standard library and fully deterministic: no
-randomness, no clock, no network.
+The program is deterministic and uses only the Python 3.13 standard library.
 
 ## How to run
 
 ```sh
-python3 main.py --input /input --output /output
+python3 main.py --input <input-dir-or-file> --output <output-dir>
 ```
 
-- `--input` may name a directory (every `*.in` file in it is processed) or
-  a single snapshot file. Without the flag, `$MAKEFUN_INPUT_DIR` is used,
-  falling back to `/input`.
-- For each input `<name>.in`, the answer is written to `<name>.out` in the
-  output directory (`--output`, else `$MAKEFUN_OUTPUT_DIR`, else
-  `/output`) as JSON: `{"ranked": ["g123", ...]}`.
+The input directory (or `MAKEFUN_INPUT_DIR`, default `/input`) holds one
+`*.in` JSON snapshot per case, shaped as
+`{"snapshot_date": ..., "games": [...]}`. For each `<name>.in` the program
+writes `<name>.out` into the output directory (or `MAKEFUN_OUTPUT_DIR`,
+default `/output`) containing `{"ranked": ["<game id>", ...]}`.
